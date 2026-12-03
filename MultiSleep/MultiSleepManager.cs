@@ -15,8 +15,8 @@ namespace MultiSleep
 
         private int _remainingDays;
         private double _delayTimerSeconds;
+        private int _lastLoggedSecond = -1;
         private bool _waitingForDelay;
-        private int _transitionGuardTicks;
 
         public bool IsActive => _remainingDays > 0 || _waitingForDelay;
 
@@ -34,6 +34,7 @@ namespace MultiSleep
 
             var config = _getConfig();
             int cost = Math.Max(0, config.CostPerDay);
+            int delay = Math.Clamp(config.DelayBetweenDaysSeconds, 0, 30);
 
             if (cost > 0 && Game1.player.Money < cost)
             {
@@ -48,9 +49,9 @@ namespace MultiSleep
             _remainingDays = Math.Max(0, totalDays - 1);
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
-            _transitionGuardTicks = 0;
+            _lastLoggedSecond = -1;
 
-            _monitor.Log($"MultiSleep started for {totalDays} day(s); remaining extra day(s): {_remainingDays}, delay config: {config.DelayBetweenDaysSeconds}s.", LogLevel.Trace);
+            _monitor.Log($"[MultiSleep] Start totalDays={totalDays}, remainingExtraDays={_remainingDays}, delayConfig={delay}s, costPerDay={cost}.", LogLevel.Info);
             TriggerSleepNow();
         }
 
@@ -59,11 +60,13 @@ namespace MultiSleep
             _remainingDays = 0;
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
-            _transitionGuardTicks = 0;
+            _lastLoggedSecond = -1;
         }
 
         public void OnDayStarted()
         {
+            _monitor.Log($"[MultiSleep] OnDayStarted fired. remainingExtraDays={_remainingDays}, waitingForDelay={_waitingForDelay}.", LogLevel.Info);
+
             if (_remainingDays <= 0)
             {
                 Stop();
@@ -77,11 +80,12 @@ namespace MultiSleep
             {
                 _waitingForDelay = true;
                 _delayTimerSeconds = delay;
-                _transitionGuardTicks = 0;
-                _monitor.Log($"MultiSleep waiting {delay}s before next day ({_remainingDays} day(s) left).", LogLevel.Trace);
+                _lastLoggedSecond = -1;
+                _monitor.Log($"[MultiSleep] Delay started: {delay}s for {_remainingDays} remaining day(s).", LogLevel.Info);
             }
             else
             {
+                _monitor.Log("[MultiSleep] Delay is 0s, sleeping immediately for next day.", LogLevel.Info);
                 ConsumeDayAndSleep();
             }
         }
@@ -91,20 +95,23 @@ namespace MultiSleep
             if (!_waitingForDelay)
                 return;
 
-            _transitionGuardTicks += (int)Math.Max(1, e.Ticks);
-
-            // Tunggu transisi fade/newDay selesai, maksimal 10 detik (600 ticks) agar tidak nyangkut
-            if ((Game1.fadeToBlack || Game1.newDay) && _transitionGuardTicks < 600)
-                return;
-
-            double deltaSeconds = Math.Max(1, (int)e.Ticks) / 60.0;
+            // Kurangi timer berdasarkan tick yang lewat (60 ticks ≈ 1 detik)
+            double deltaSeconds = Math.Max(1u, e.Ticks) / 60.0;
             _delayTimerSeconds -= deltaSeconds;
+
+            int secondsLeft = Math.Max(0, (int)Math.Ceiling(_delayTimerSeconds));
+            if (secondsLeft != _lastLoggedSecond)
+            {
+                _lastLoggedSecond = secondsLeft;
+                _monitor.Log($"[MultiSleep] Countdown: {secondsLeft}s left (fadeToBlack={Game1.fadeToBlack}, newDay={Game1.newDay}).", LogLevel.Info);
+            }
 
             if (_delayTimerSeconds <= 0)
             {
+                _monitor.Log("[MultiSleep] Delay finished, triggering next day sleep.", LogLevel.Info);
                 _waitingForDelay = false;
                 _delayTimerSeconds = 0;
-                _transitionGuardTicks = 0;
+                _lastLoggedSecond = -1;
                 ConsumeDayAndSleep();
             }
         }
@@ -155,6 +162,7 @@ namespace MultiSleep
                 var startSleep = _helper.Reflection.GetMethod(location, "startSleep", required: false);
                 if (startSleep != null)
                 {
+                    _monitor.Log($"[MultiSleep] Invoking startSleep on {location.NameOrUniqueName}.", LogLevel.Info);
                     startSleep.Invoke();
                     return;
                 }
@@ -163,17 +171,18 @@ namespace MultiSleep
                 var fallbackSleep = farmHouse != null ? _helper.Reflection.GetMethod(farmHouse, "startSleep", required: false) : null;
                 if (fallbackSleep != null)
                 {
+                    _monitor.Log("[MultiSleep] Invoking fallback startSleep on FarmHouse.", LogLevel.Info);
                     fallbackSleep.Invoke();
                 }
                 else
                 {
-                    _monitor.Log("Could not find startSleep method on current location or FarmHouse.", LogLevel.Warn);
+                    _monitor.Log("[MultiSleep] Could not find startSleep method on current location or FarmHouse.", LogLevel.Warn);
                     Stop();
                 }
             }
             catch (Exception ex)
             {
-                _monitor.Log($"Failed to trigger sleep: {ex}", LogLevel.Error);
+                _monitor.Log($"[MultiSleep] Failed to trigger sleep: {ex}", LogLevel.Error);
                 Stop();
             }
         }
