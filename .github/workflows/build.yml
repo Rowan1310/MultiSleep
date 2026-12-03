@@ -20,6 +20,9 @@ jobs:
         with:
           dotnet-version: "6.0.x"
 
+      - name: Verify game-libs
+        run: ls -la "${{ github.workspace }}/game-libs"
+
       - name: Restore dependencies
         run: dotnet restore MultiSleep.sln
 
