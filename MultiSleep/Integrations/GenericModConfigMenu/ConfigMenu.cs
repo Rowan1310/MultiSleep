@@ -1,0 +1,184 @@
+﻿using System;
+using StardewModdingAPI;
+
+namespace MultiSleep.Integrations.GenericModConfigMenu
+{
+    /// <summary>The API which lets other mods add a config UI through Generic Mod Config Menu.</summary>
+    public interface IGenericModConfigMenuApi
+    {
+        /*********
+        ** Methods
+        *********/
+        /// <summary>Register a mod whose config can be edited through the UI.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="reset">Reset the mod's config to its default values.</param>
+        /// <param name="save">Save the mod's current config to the <c>config.json</c> file.</param>
+        /// <param name="titleScreenOnly">Whether the options can only be edited from the title screen.</param>
+        /// <remarks>
+        ///     Each mod can only be registered once, unless it's deleted via <see cref="Unregister" /> before calling this
+        ///     again.
+        /// </remarks>
+        void Register(IManifest mod, Action reset, Action save, bool titleScreenOnly = false);
+
+        /****
+        ** Basic options
+        ****/
+        /// <summary>Add a section title at the current position in the form.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="text">The title text shown in the form.</param>
+        /// <param name="tooltip">
+        ///     The tooltip text shown when the cursor hovers on the title, or <c>null</c> to disable the
+        ///     tooltip.
+        /// </param>
+        void AddSectionTitle(IManifest mod, Func<string> text, Func<string> tooltip = null);
+
+        /// <summary>Add a paragraph of text at the current position in the form.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="text">The paragraph text to display.</param>
+        void AddParagraph(IManifest mod, Func<string> text);
+
+        /// <summary>Add a boolean option at the current position in the form.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="getValue">Get the current value from the mod config.</param>
+        /// <param name="setValue">Set a new value in the mod config.</param>
+        /// <param name="name">The label text to show in the form.</param>
+        /// <param name="tooltip">
+        ///     The tooltip text shown when the cursor hovers on the field, or <c>null</c> to disable the
+        ///     tooltip.
+        /// </param>
+        /// <param name="fieldId">
+        ///     The unique field ID for use with <see cref="OnFieldChanged" />, or <c>null</c> to auto-generate a
+        ///     randomized ID.
+        /// </param>
+        void AddBoolOption(IManifest mod, Func<bool> getValue, Action<bool> setValue, Func<string> name, Func<string> tooltip = null, string fieldId = null);
+
+        /// <summary>Add an integer option at the current position in the form.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="getValue">Get the current value from the mod config.</param>
+        /// <param name="setValue">Set a new value in the mod config.</param>
+        /// <param name="name">The label text to show in the form.</param>
+        /// <param name="tooltip">The tooltip text shown when the cursor hovers on the field, or <c>null</c> to disable the tooltip.</param>
+        /// <param name="min">The minimum allowed value, or <c>null</c> to allow any.</param>
+        /// <param name="max">The maximum allowed value, or <c>null</c> to allow any.</param>
+        /// <param name="interval">The interval of values that can be selected.</param>
+        /// <param name="formatValue">Get the display text to show for a value, or <c>null</c> to show the number as-is.</param>
+        /// <param name="fieldId">The unique field ID for use with <see cref="OnFieldChanged"/>, or <c>null</c> to auto-generate a randomized ID.</param>
+        void AddNumberOption(IManifest mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string> tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string> formatValue = null, string fieldId = null);
+
+        /// <summary>Set whether the options registered after this point can only be edited from the title screen.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="titleScreenOnly">Whether the options can only be edited from the title screen.</param>
+        /// <remarks>This lets you have different values per-field. Most mods should just set it once in <see cref="Register" />.</remarks>
+        void SetTitleScreenOnlyForNextOptions(IManifest mod, bool titleScreenOnly);
+
+        /// <summary>Register a method to notify when any option registered by this mod is edited through the config UI.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        /// <param name="onChange">The method to call with the option's unique field ID and new value.</param>
+        /// <remarks>
+        ///     Options use a randomized ID by default; you'll likely want to specify the <c>fieldId</c> argument when adding
+        ///     options if you use this.
+        /// </remarks>
+        void OnFieldChanged(IManifest mod, Action<string, object> onChange);
+
+        /// <summary>Remove a mod from the config UI and delete all its options and pages.</summary>
+        /// <param name="mod">The mod's manifest.</param>
+        void Unregister(IManifest mod);
+    }
+
+    class GenericModConfig
+    {
+        private readonly IModHelper Helper;
+        private readonly IManifest ModManifest;
+        private ModConfig Config;
+
+        public GenericModConfig(ModEntry mod)
+        {
+            Helper = mod.Helper;
+            ModManifest = mod.ModManifest;
+            Config = mod.Config;
+        }
+
+        public void RegisterConfig()
+        {
+            var configMenu = Helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
+            if (configMenu == null)
+            {
+                return;
+            }
+
+            configMenu.Register(
+                mod: ModManifest,
+                reset: () => Config = new ModConfig(),
+                save: () => Helper.WriteConfig(Config)
+            );
+
+            configMenu.SetTitleScreenOnlyForNextOptions(ModManifest, true);
+
+            configMenu.AddNumberOption(
+                mod: ModManifest,
+                name: () => "MultiSleep Cost Per Day",
+                tooltip: () => "Price in gold to pay for every day of automatic Multisleeping. If you run out of gold, you wake up.",
+                min: 0,
+                max: 500,
+                interval: 1,
+                getValue: () => Config.MultiSleepCostPerDay,
+                setValue: (value) => Config.MultiSleepCostPerDay = value,
+                formatValue: (value) => $"{value}g"
+            );
+
+            configMenu.AddNumberOption(
+                mod: ModManifest,
+                name: () => "Delay Between Days (Seconds)",
+                tooltip: () => "Delay in seconds between each slept day during MultiSleep (0 to 30 seconds).",
+                min: 0,
+                max: 30,
+                interval: 1,
+                getValue: () => Config.DelayBetweenDaysSeconds,
+                setValue: (value) => Config.DelayBetweenDaysSeconds = Math.Clamp(value, 0, 30),
+                formatValue: (value) => $"{value}s"
+            );
+        }
+    }
+    private void OnRenderedHud(object sender, RenderedHudEventArgs e)
+{
+    if (!_isWaitingBetweenDays || !Context.IsWorldReady)
+    {
+        return;
+    }
+
+    int secondsLeft = Math.Max(1, (int)Math.Ceiling(_remainingDelaySeconds));
+    string text = $"MultiSleep: continuing in {secondsLeft}s...";
+
+    SpriteFont font = Game1.dialogueFont;
+    Vector2 textSize = font.MeasureString(text);
+    int paddingX = 20;
+    int paddingY = 12;
+
+    int boxWidth = (int)textSize.X + paddingX * 2;
+    int boxHeight = (int)textSize.Y + paddingY * 2;
+    int x = (Game1.uiViewport.Width - boxWidth) / 2;
+    int y = 32;
+
+    StardewValley.Menus.IClickableMenu.drawTextureBox(
+        e.SpriteBatch,
+        Game1.menuTexture,
+        new Rectangle(0, 256, 60, 60),
+        x,
+        y,
+        boxWidth,
+        boxHeight,
+        Color.White,
+        1f,
+        drawShadow: true
+    );
+
+    Utility.drawTextWithShadow(
+        e.SpriteBatch,
+        text,
+        font,
+        new Vector2(x + paddingX, y + paddingY),
+        Game1.textColor
+    );
+}
+
+}
