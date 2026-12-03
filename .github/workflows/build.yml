@@ -21,10 +21,10 @@ jobs:
           dotnet-version: "6.0.x"
 
       - name: Restore dependencies
-        run: dotnet restore MultiSleep/MultiSleep.sln
+        run: dotnet restore MultiSleep.sln
 
       - name: Build solution
-        run: dotnet build MultiSleep/MultiSleep.sln --configuration Release --no-restore
+        run: dotnet build MultiSleep.sln --configuration Release --no-restore
 
       - name: Package mod artifact
         run: |
