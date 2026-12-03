@@ -5,13 +5,13 @@ namespace MultiSleep
 {
     public interface IGenericModConfigMenuApi
     {
-        void Register(object mod, Action reset, Action save, bool titleScreenOnly = false);
-        void AddNumberOption(object mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string>? tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string>? formatValue = null, string? fieldId = null);
+        void Register(IManifest mod, Action reset, Action save, bool titleScreenOnly = false);
+        void AddNumberOption(IManifest mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string>? tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string>? formatValue = null, string? fieldId = null);
     }
 
     internal static class ConfigMenu
     {
-        public static void TryRegister(IModHelper helper, object manifest, ModConfig config, Action resetConfig, Action saveConfig)
+        public static void TryRegister(IModHelper helper, IManifest manifest, ModConfig config, Action resetConfig, Action saveConfig)
         {
             var api = helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
             if (api == null)
