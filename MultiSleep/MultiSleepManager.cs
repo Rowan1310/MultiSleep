@@ -16,6 +16,7 @@ namespace MultiSleep
         private int _remainingDays;
         private double _delayTimerSeconds;
         private bool _waitingForDelay;
+        private int _transitionGuardTicks;
 
         public bool IsActive => _remainingDays > 0 || _waitingForDelay;
 
@@ -47,7 +48,9 @@ namespace MultiSleep
             _remainingDays = Math.Max(0, totalDays - 1);
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
+            _transitionGuardTicks = 0;
 
+            _monitor.Log($"MultiSleep started for {totalDays} day(s); remaining extra day(s): {_remainingDays}, delay config: {config.DelayBetweenDaysSeconds}s.", LogLevel.Trace);
             TriggerSleepNow();
         }
 
@@ -56,6 +59,7 @@ namespace MultiSleep
             _remainingDays = 0;
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
+            _transitionGuardTicks = 0;
         }
 
         public void OnDayStarted()
@@ -73,6 +77,8 @@ namespace MultiSleep
             {
                 _waitingForDelay = true;
                 _delayTimerSeconds = delay;
+                _transitionGuardTicks = 0;
+                _monitor.Log($"MultiSleep waiting {delay}s before next day ({_remainingDays} day(s) left).", LogLevel.Trace);
             }
             else
             {
@@ -85,14 +91,20 @@ namespace MultiSleep
             if (!_waitingForDelay)
                 return;
 
-            if (Game1.fadeToBlack || Game1.newDay)
+            _transitionGuardTicks += (int)Math.Max(1, e.Ticks);
+
+            // Tunggu transisi fade/newDay selesai, maksimal 10 detik (600 ticks) agar tidak nyangkut
+            if ((Game1.fadeToBlack || Game1.newDay) && _transitionGuardTicks < 600)
                 return;
 
-            _delayTimerSeconds -= e.Ticks / 60.0;
+            double deltaSeconds = Math.Max(1, (int)e.Ticks) / 60.0;
+            _delayTimerSeconds -= deltaSeconds;
+
             if (_delayTimerSeconds <= 0)
             {
                 _waitingForDelay = false;
                 _delayTimerSeconds = 0;
+                _transitionGuardTicks = 0;
                 ConsumeDayAndSleep();
             }
         }
