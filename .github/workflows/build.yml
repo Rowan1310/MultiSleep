@@ -1,0 +1,40 @@
+name: Build MultiSleep
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 6
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "6.0.x"
+
+      - name: Restore dependencies
+        run: dotnet restore MultiSleep/MultiSleep.sln
+
+      - name: Build solution
+        run: dotnet build MultiSleep/MultiSleep.sln --configuration Release --no-restore
+
+      - name: Package mod artifact
+        run: |
+          mkdir -p release/MultiSleep
+          cp -r MultiSleep/MultiSleep/bin/Release/net6.0/* release/MultiSleep/
+          rm -f release/MultiSleep/*.zip
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MultiSleep-net6.0
+          path: release/MultiSleep/
+          
