@@ -5,6 +5,8 @@
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<EnableHarmony>true</EnableHarmony>
+		<EnableModDeploy>false</EnableModDeploy>
+		<EnableModZip>false</EnableModZip>
 		<GamePath Condition="'$(GamePath)' == ''">$(MSBuildThisFileDirectory)..\game-libs</GamePath>
 	</PropertyGroup>
 
@@ -14,11 +16,11 @@
 
 	<ItemGroup>
 		<Reference Include="0Harmony">
-			<HintPath>$(GamePath)\0Harmony.dll</HintPath>
+			<HintPath>$(GamePath)/0Harmony.dll</HintPath>
 			<Private>false</Private>
 		</Reference>
 		<Reference Include="StardewModdingAPI">
-			<HintPath>$(GamePath)\StardewModdingAPI.dll</HintPath>
+			<HintPath>$(GamePath)/StardewModdingAPI.dll</HintPath>
 			<Private>false</Private>
 		</Reference>
 	</ItemGroup>
