@@ -1,10 +1,10 @@
 {
-  "Name": "MultiSleep",
-  "Author": "Kaito Kid",
-  "Version": "1.1.1",
-  "Description": "Mod that allow sleeping multiple days at a time",
-  "UniqueID": "KaitoKid.ArchipelagoStandaloneMods.MultiSleep",
+  "Name": "MultiSleep Lite",
+  "Author": "Rowan1310",
+  "Version": "1.0.0",
+  "Description": "Sleep for multiple days with configurable cost and delay between days.",
+  "UniqueID": "Rowan1310.MultiSleepLite",
   "EntryDll": "MultiSleep.dll",
-  "MinimumApiVersion": "4.0.0",
-  "UpdateKeys": [ "GitHub:agilbert1412/ArchipelagoStandaloneMods" ]
+  "MinimumApiVersion": "3.18.0",
+  "UpdateKeys": []
 }
