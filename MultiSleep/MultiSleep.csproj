@@ -11,18 +11,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<Reference Include="0Harmony">
-			<HintPath>$(GamePath)/0Harmony.dll</HintPath>
-			<Private>false</Private>
-		</Reference>
-		<Reference Include="StardewModdingAPI">
-			<HintPath>$(GamePath)/StardewModdingAPI.dll</HintPath>
-			<Private>false</Private>
-		</Reference>
+		<PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" GeneratePathProperty="true" />
 	</ItemGroup>
 
 </Project>
