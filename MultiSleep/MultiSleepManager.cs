@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
+using StardewModdingAPI.Events;
 using StardewValley;
 
 namespace MultiSleep
@@ -43,7 +44,6 @@ namespace MultiSleep
             if (cost > 0)
                 Game1.player.Money -= cost;
 
-            // totalDays - 1 karena hari berjalan saat ini akan langsung dihitung saat tidur pertama kali
             _remainingDays = Math.Max(0, totalDays - 1);
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
@@ -85,7 +85,6 @@ namespace MultiSleep
             if (!_waitingForDelay)
                 return;
 
-            // Tunggu sampai layar transisi hari baru selesai agar tidak bertabrakan dengan save/fade
             if (Game1.fadeToBlack || Game1.newDay)
                 return;
 
@@ -148,7 +147,6 @@ namespace MultiSleep
                     return;
                 }
 
-                // Fallback jika lokasi saat ini bukan Farmhouse/Cabin
                 var farmHouse = Game1.getLocationFromName("FarmHouse");
                 var fallbackSleep = farmHouse != null ? _helper.Reflection.GetMethod(farmHouse, "startSleep", required: false) : null;
                 if (fallbackSleep != null)
