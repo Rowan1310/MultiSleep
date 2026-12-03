@@ -9,7 +9,7 @@ on:
 
 jobs:
   build:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
@@ -24,7 +24,7 @@ jobs:
         run: dotnet restore MultiSleep.sln
 
       - name: Build solution
-        run: dotnet build MultiSleep.sln --configuration Release --no-restore
+        run: dotnet build MultiSleep.sln --configuration Release --no-restore -p:GamePath="${{ github.workspace }}/game-libs"
 
       - name: Package mod artifact
         run: |
