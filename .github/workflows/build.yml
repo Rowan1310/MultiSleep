@@ -15,10 +15,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Setup .NET 6
+      - name: Setup .NET 9
         uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: "6.0.x"
+          dotnet-version: "9.0.x"
 
       - name: Restore dependencies
         run: dotnet restore MultiSleep/MultiSleep.csproj
@@ -29,7 +29,7 @@ jobs:
       - name: Package mod artifact
         run: |
           mkdir -p release/MultiSleep
-          cp MultiSleep/bin/Release/net6.0/MultiSleep.dll release/MultiSleep/
+          cp MultiSleep/bin/Release/net9.0/MultiSleep.dll release/MultiSleep/
           cp MultiSleep/manifest.json release/MultiSleep/
 
       - name: Upload build artifacts
