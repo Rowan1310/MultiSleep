@@ -25,16 +25,15 @@ jobs:
 
       - name: Build solution
         run: dotnet build MultiSleep.sln --configuration Release --no-restore
+- name: Build mods
+            - run: dotnet build
 
-      - name: Package mod artifact
-        run: |
-          mkdir -p release/MultiSleep
-          cp -r MultiSleep/MultiSleep/bin/Release/net6.0/* release/MultiSleep/
-          rm -f release/MultiSleep/*.zip
+            - name: Run tests
+              run: dotnet test --no-build
 
-      - name: Upload build artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: MultiSleep-net6.0
-          path: release/MultiSleep/
+            - name: Upload release zips
+              uses: Pathoschild/SMAPI-ModBuildWorkflow/upload-release-artifacts@v1
+              with:
+                  create_attestations: ${{github.ref == env.RELEASE_REF}}
+                  create_combined_zip: "all-mods"
           
