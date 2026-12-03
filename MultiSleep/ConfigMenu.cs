@@ -3,49 +3,50 @@ using StardewModdingAPI;
 
 namespace MultiSleep
 {
-    public interface IGenericModConfigMenuApi
-    {
-        void Register(IManifest mod, Action reset, Action save, bool titleScreenOnly = false);
-        void AddNumberOption(IManifest mod, Func<int> getValue, Action<int> setValue, Func<string> name, Func<string> tooltip = null, int? min = null, int? max = null, int? interval = null, Func<int, string> formatValue = null, string fieldId = null);
-    }
-
     internal static class ConfigMenu
     {
-        public static void TryRegister(IModHelper helper, IManifest manifest, ModConfig config, Action resetConfig, Action saveConfig)
+        public static void TryRegister(IModHelper helper, object manifest, ModConfig config, Action resetConfig, Action saveConfig)
         {
-            var api = helper.ModRegistry.GetApi<IGenericModConfigMenuApi>("spacechase0.GenericModConfigMenu");
+            var api = helper.ModRegistry.GetApi<dynamic>("spacechase0.GenericModConfigMenu");
             if (api == null)
                 return;
 
-            api.Register(
-                mod: manifest,
-                reset: resetConfig,
-                save: saveConfig
-            );
+            try
+            {
+                api.Register(
+                    manifest,
+                    resetConfig,
+                    saveConfig
+                );
 
-            api.AddNumberOption(
-                mod: manifest,
-                name: () => "Cost Per Day",
-                tooltip: () => "Gold cost for each slept day (0 to disable).",
-                min: 0,
-                max: 1000,
-                interval: 10,
-                getValue: () => config.CostPerDay,
-                setValue: value => config.CostPerDay = Math.Max(0, value),
-                formatValue: value => $"{value}g"
-            );
+                api.AddNumberOption(
+                    manifest,
+                    (Func<int>)(() => config.CostPerDay),
+                    (Action<int>)(value => config.CostPerDay = Math.Max(0, value)),
+                    (Func<string>)(() => "Cost Per Day"),
+                    (Func<string>)(() => "Gold cost for each slept day (0 to disable)."),
+                    0,
+                    1000,
+                    10,
+                    (Func<int, string>)(value => $"{value}g")
+                );
 
-            api.AddNumberOption(
-                mod: manifest,
-                name: () => "Delay Between Days (s)",
-                tooltip: () => "Delay in seconds between each day (0 to 30).",
-                min: 0,
-                max: 30,
-                interval: 1,
-                getValue: () => config.DelayBetweenDaysSeconds,
-                setValue: value => config.DelayBetweenDaysSeconds = Math.Clamp(value, 0, 30),
-                formatValue: value => $"{value}s"
-            );
+                api.AddNumberOption(
+                    manifest,
+                    (Func<int>)(() => config.DelayBetweenDaysSeconds),
+                    (Action<int>)(value => config.DelayBetweenDaysSeconds = Math.Clamp(value, 0, 30)),
+                    (Func<string>)(() => "Delay Between Days (s)"),
+                    (Func<string>)(() => "Delay in seconds between each day (0 to 30)."),
+                    0,
+                    30,
+                    1,
+                    (Func<int, string>)(value => $"{value}s")
+                );
+            }
+            catch
+            {
+                // Abaikan jika versi API GMCM di perangkat berbeda
+            }
         }
     }
 }
