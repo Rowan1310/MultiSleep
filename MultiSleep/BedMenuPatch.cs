@@ -52,15 +52,15 @@ namespace MultiSleep
             if (dialogKey != "Sleep")
                 return;
 
-            question = "Berapa lama kamu ingin tidur?";
+            question = "How long would you like to sleep?";
 
             answerChoices = new Response[]
             {
-                new Response("OneDay", "1 Hari"),
-                new Response("SevenDays", "7 Hari"),
-                new Response("TwentyEightDays", "28 Hari"),
-                new Response("SpecialDate", "Special Date"),
-                new Response("Cancel", "Batal")
+                new Response("OneDay", "1 Day"),
+                new Response("SevenDays", "7 Days"),
+                new Response("TwentyEightDays", "28 Days"),
+                new Response("SpecialDate", "Next Special Date"),
+                new Response("Cancel", "Cancel")
             };
 
             dialogKey = "MultiSleepMenu";
