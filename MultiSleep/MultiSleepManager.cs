@@ -1,5 +1,6 @@
 
 using System;
+using System.Collections;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -23,7 +24,8 @@ namespace MultiSleep
         private int _lastLoggedSecond = -1;
         private bool _waitingForDelay;
 
-        public bool IsActive => _remainingDays > 0 || _waitingForDelay;
+        public bool IsActive =>
+            _remainingDays > 0 || _waitingForDelay;
 
         public MultiSleepManager(
             IMonitor monitor,
@@ -40,9 +42,12 @@ namespace MultiSleep
             if (totalDays <= 0)
                 return;
 
-            int cost = Math.Max(0, _getConfig().CostPerDay);
+            int cost = Math.Max(
+                0,
+                _getConfig().CostPerDay);
 
-            if (cost > 0 && Game1.player.Money < cost)
+            if (cost > 0 &&
+                Game1.player.Money < cost)
             {
                 Game1.addHUDMessage(new HUDMessage(
                     $"Not enough gold ({cost}g/day).",
@@ -68,52 +73,55 @@ namespace MultiSleep
             TriggerSleepNow();
         }
 
+        // =========================================
+        // SPECIAL DATE
+        // =========================================
+
         public void StartUntilNextSpecialDate()
         {
             try
             {
-                WorldDate currentDate = new WorldDate(Game1.Date);
-                int daysUntilNextEvent = -1;
+                WorldDate currentDate =
+                    new WorldDate(Game1.Date);
 
-                var characterData = DataLoader.Characters(Game1.content);
+                object characterData =
+                    GetCharacterData();
+
+                int daysUntilNextEvent = -1;
 
                 for (int offset = 1;
                      offset <= WorldDate.DaysPerYear;
                      offset++)
                 {
-                    WorldDate candidate = new WorldDate(currentDate);
+                    WorldDate candidate =
+                        new WorldDate(currentDate);
+
                     candidate.TotalDays += offset;
 
-                    bool isFestival = Utility.isFestivalDay(
-                        candidate.DayOfMonth,
-                        candidate.Season);
+                    string season =
+                        GetSeasonName(candidate);
 
-                    bool isBirthday = characterData.Values.Any(data =>
-                    {
-                        Type type = data.GetType();
+                    int day = candidate.DayOfMonth;
 
-                        object birthSeason = type
-                            .GetProperty("BirthSeason")
-                            ?.GetValue(data);
+                    bool isFestival =
+                        IsFestivalDate(season, day);
 
-                        object birthDay = type
-                            .GetProperty("BirthDay")
-                            ?.GetValue(data);
-
-                        if (birthSeason == null || birthDay == null)
-                            return false;
-
-                        return birthSeason.ToString() == candidate.Season.ToString()
-                            && Convert.ToInt32(birthDay) == candidate.DayOfMonth;
-                    });
+                    bool isBirthday =
+                        IsBirthdayDate(
+                            characterData,
+                            season,
+                            day);
 
                     bool isWedding =
-                        Game1.player.friendshipData.Values.Any(friendship =>
-                            friendship.WeddingDate != null &&
-                            friendship.WeddingDate.TotalDays ==
-                            candidate.TotalDays);
+                        Game1.player.friendshipData.Values.Any(
+                            friendship =>
+                                friendship.WeddingDate != null &&
+                                friendship.WeddingDate.TotalDays ==
+                                candidate.TotalDays);
 
-                    if (isFestival || isBirthday || isWedding)
+                    if (isFestival ||
+                        isBirthday ||
+                        isWedding)
                     {
                         daysUntilNextEvent = offset;
                         break;
@@ -125,6 +133,7 @@ namespace MultiSleep
                     Game1.addHUDMessage(new HUDMessage(
                         "No upcoming special date found.",
                         HUDMessage.error_type));
+
                     return;
                 }
 
@@ -146,6 +155,118 @@ namespace MultiSleep
             }
         }
 
+        private string GetSeasonName(WorldDate date)
+        {
+            object season = typeof(WorldDate)
+                .GetProperty("Season")
+                ?.GetValue(date);
+
+            return season?.ToString() ?? "";
+        }
+
+        private object GetCharacterData()
+        {
+            try
+            {
+                Type dataLoaderType = typeof(DataLoader);
+
+                MethodInfo method = dataLoaderType
+                    .GetMethods(
+                        BindingFlags.Public |
+                        BindingFlags.Static)
+                    .FirstOrDefault(m =>
+                        m.Name == "Characters" &&
+                        m.GetParameters().Length == 1);
+
+                if (method == null)
+                {
+                    _monitor.Log(
+                        "Characters data method not found.",
+                        LogLevel.Warn);
+
+                    return null;
+                }
+
+                return method.Invoke(
+                    null,
+                    new object[] { Game1.content });
+            }
+            catch (Exception ex)
+            {
+                _monitor.Log(
+                    $"Could not load NPC birthday data: {ex}",
+                    LogLevel.Warn);
+
+                return null;
+            }
+        }
+
+        private bool IsBirthdayDate(
+            object characterData,
+            string season,
+            int day)
+        {
+            if (!(characterData is IDictionary dictionary))
+                return false;
+
+            foreach (DictionaryEntry entry in dictionary)
+            {
+                object data = entry.Value;
+
+                if (data == null)
+                    continue;
+
+                Type type = data.GetType();
+
+                object birthSeason = type
+                    .GetProperty("BirthSeason")
+                    ?.GetValue(data);
+
+                object birthDay = type
+                    .GetProperty("BirthDay")
+                    ?.GetValue(data);
+
+                if (birthSeason == null ||
+                    birthDay == null)
+                    continue;
+
+                if (birthSeason.ToString() == season &&
+                    Convert.ToInt32(birthDay) == day)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool IsFestivalDate(
+            string season,
+            int day)
+        {
+            switch (season.ToLowerInvariant())
+            {
+                case "spring":
+                    return day == 13 || day == 24;
+
+                case "summer":
+                    return day == 11 || day == 28;
+
+                case "fall":
+                    return day == 16 || day == 27;
+
+                case "winter":
+                    return day == 8 || day == 25;
+
+                default:
+                    return false;
+            }
+        }
+
+        // =========================================
+        // STOP
+        // =========================================
+
         public void Stop()
         {
             _remainingDays = 0;
@@ -154,6 +275,10 @@ namespace MultiSleep
             _lastUpdateTimestamp = 0;
             _lastLoggedSecond = -1;
         }
+
+        // =========================================
+        // DAILY SLEEP
+        // =========================================
 
         public void OnDayStarted()
         {
@@ -164,13 +289,17 @@ namespace MultiSleep
             }
 
             int delay = Math.Clamp(
-                _getConfig().DelayBetweenDaysSeconds, 0, 30);
+                _getConfig().DelayBetweenDaysSeconds,
+                0,
+                30);
 
             if (delay > 0)
             {
                 _waitingForDelay = true;
                 _delayTimerSeconds = delay;
-                _lastUpdateTimestamp = Stopwatch.GetTimestamp();
+                _lastUpdateTimestamp =
+                    Stopwatch.GetTimestamp();
+
                 _lastLoggedSecond = -1;
             }
             else
@@ -179,7 +308,8 @@ namespace MultiSleep
             }
         }
 
-        public void OnUpdateTicked(UpdateTickedEventArgs e)
+        public void OnUpdateTicked(
+            UpdateTickedEventArgs e)
         {
             if (!_waitingForDelay)
                 return;
@@ -197,7 +327,8 @@ namespace MultiSleep
 
             int secondsLeft = Math.Max(
                 0,
-                (int)Math.Ceiling(_delayTimerSeconds));
+                (int)Math.Ceiling(
+                    _delayTimerSeconds));
 
             if (secondsLeft != _lastLoggedSecond)
             {
@@ -219,14 +350,16 @@ namespace MultiSleep
             }
         }
 
-        public void OnRenderedHud(RenderedHudEventArgs e)
+        public void OnRenderedHud(
+            RenderedHudEventArgs e)
         {
             if (!_waitingForDelay)
                 return;
 
             int secondsLeft = Math.Max(
                 1,
-                (int)Math.Ceiling(_delayTimerSeconds));
+                (int)Math.Ceiling(
+                    _delayTimerSeconds));
 
             string text =
                 $"MultiSleep: next day in {secondsLeft}s";
@@ -254,9 +387,12 @@ namespace MultiSleep
                 return;
             }
 
-            int cost = Math.Max(0, _getConfig().CostPerDay);
+            int cost = Math.Max(
+                0,
+                _getConfig().CostPerDay);
 
-            if (cost > 0 && Game1.player.Money < cost)
+            if (cost > 0 &&
+                Game1.player.Money < cost)
             {
                 Game1.addHUDMessage(new HUDMessage(
                     $"MultiSleep stopped: insufficient gold ({cost}g/day).",
@@ -274,17 +410,23 @@ namespace MultiSleep
             TriggerSleepNow();
         }
 
+        // =========================================
+        // TRIGGER SLEEP
+        // =========================================
+
         private void TriggerSleepNow()
         {
             try
             {
                 GameLocation location =
-                    Game1.currentLocation ?? Game1.getFarm();
+                    Game1.currentLocation ??
+                    Game1.getFarm();
 
-                var startSleep = _helper.Reflection.GetMethod(
-                    location,
-                    "startSleep",
-                    required: false);
+                var startSleep =
+                    _helper.Reflection.GetMethod(
+                        location,
+                        "startSleep",
+                        required: false);
 
                 if (startSleep != null)
                 {
@@ -293,9 +435,11 @@ namespace MultiSleep
                 }
 
                 var farmHouse =
-                    Game1.getLocationFromName("FarmHouse");
+                    Game1.getLocationFromName(
+                        "FarmHouse");
 
-                var fallbackSleep = farmHouse != null
+                var fallbackSleep =
+                    farmHouse != null
                     ? _helper.Reflection.GetMethod(
                         farmHouse,
                         "startSleep",
