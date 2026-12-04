@@ -164,6 +164,10 @@ namespace MultiSleep
             return season?.ToString() ?? "";
         }
 
+        // =========================================
+        // NPC CHARACTER DATA
+        // =========================================
+
         private object GetCharacterData()
         {
             try
@@ -201,37 +205,50 @@ namespace MultiSleep
             }
         }
 
+        // =========================================
+        // NPC BIRTHDAY DETECTION
+        // =========================================
+
         private bool IsBirthdayDate(
             object characterData,
             string season,
             int day)
         {
-            if (!(characterData is IDictionary dictionary))
+            if (characterData is not IEnumerable entries)
                 return false;
 
-            foreach (DictionaryEntry entry in dictionary)
+            foreach (object entry in entries)
             {
-                object data = entry.Value;
+                if (entry == null)
+                    continue;
+
+                // Supports DictionaryEntry and KeyValuePair.
+                object data = entry is DictionaryEntry dictionaryEntry
+                    ? dictionaryEntry.Value
+                    : GetMemberValue(entry, "Value") ?? entry;
 
                 if (data == null)
                     continue;
 
-                Type type = data.GetType();
+                object birthSeason =
+                    GetMemberValue(data, "BirthSeason");
 
-                object birthSeason = type
-                    .GetProperty("BirthSeason")
-                    ?.GetValue(data);
-
-                object birthDay = type
-                    .GetProperty("BirthDay")
-                    ?.GetValue(data);
+                object birthDay =
+                    GetMemberValue(data, "BirthDay");
 
                 if (birthSeason == null ||
                     birthDay == null)
                     continue;
 
-                if (birthSeason.ToString() == season &&
-                    Convert.ToInt32(birthDay) == day)
+                // Season comparison ignores uppercase/lowercase.
+                if (string.Equals(
+                        Convert.ToString(birthSeason),
+                        season,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    int.TryParse(
+                        Convert.ToString(birthDay),
+                        out int npcBirthday) &&
+                    npcBirthday == day)
                 {
                     return true;
                 }
@@ -239,6 +256,35 @@ namespace MultiSleep
 
             return false;
         }
+
+        // Read either a property or a field.
+        private object GetMemberValue(
+            object instance,
+            string memberName)
+        {
+            Type type = instance.GetType();
+
+            PropertyInfo property = type.GetProperty(
+                memberName,
+                BindingFlags.Public |
+                BindingFlags.NonPublic |
+                BindingFlags.Instance);
+
+            if (property != null)
+                return property.GetValue(instance);
+
+            FieldInfo field = type.GetField(
+                memberName,
+                BindingFlags.Public |
+                BindingFlags.NonPublic |
+                BindingFlags.Instance);
+
+            return field?.GetValue(instance);
+        }
+
+        // =========================================
+        // FESTIVAL DETECTION
+        // =========================================
 
         private bool IsFestivalDate(
             string season,
