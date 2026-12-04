@@ -2,12 +2,12 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
-using StardewValley.GameData.Characters;
 
 namespace MultiSleep
 {
@@ -41,8 +41,6 @@ namespace MultiSleep
                 return;
 
             int cost = Math.Max(0, _getConfig().CostPerDay);
-            int delay = Math.Clamp(
-                _getConfig().DelayBetweenDaysSeconds, 0, 30);
 
             if (cost > 0 && Game1.player.Money < cost)
             {
@@ -75,9 +73,9 @@ namespace MultiSleep
             try
             {
                 WorldDate currentDate = new WorldDate(Game1.Date);
-                var characterData = DataLoader.Characters(Game1.content);
-
                 int daysUntilNextEvent = -1;
+
+                var characterData = DataLoader.Characters(Game1.content);
 
                 for (int offset = 1;
                      offset <= WorldDate.DaysPerYear;
@@ -91,10 +89,23 @@ namespace MultiSleep
                         candidate.Season);
 
                     bool isBirthday = characterData.Values.Any(data =>
-                        data.BirthSeason.HasValue &&
-                        data.BirthSeason.Value == candidate.Season &&
-                        data.BirthDay > 0 &&
-                        data.BirthDay == candidate.DayOfMonth);
+                    {
+                        Type type = data.GetType();
+
+                        object birthSeason = type
+                            .GetProperty("BirthSeason")
+                            ?.GetValue(data);
+
+                        object birthDay = type
+                            .GetProperty("BirthDay")
+                            ?.GetValue(data);
+
+                        if (birthSeason == null || birthDay == null)
+                            return false;
+
+                        return birthSeason.ToString() == candidate.Season.ToString()
+                            && Convert.ToInt32(birthDay) == candidate.DayOfMonth;
+                    });
 
                     bool isWedding =
                         Game1.player.friendshipData.Values.Any(friendship =>
