@@ -1,11 +1,13 @@
 
 using System;
 using System.Diagnostics;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
+using StardewValley.GameData.Characters;
 
 namespace MultiSleep
 {
@@ -38,17 +40,15 @@ namespace MultiSleep
             if (totalDays <= 0)
                 return;
 
-            var config = _getConfig();
-            int cost = Math.Max(0, config.CostPerDay);
+            int cost = Math.Max(0, _getConfig().CostPerDay);
             int delay = Math.Clamp(
-                config.DelayBetweenDaysSeconds, 0, 30);
+                _getConfig().DelayBetweenDaysSeconds, 0, 30);
 
             if (cost > 0 && Game1.player.Money < cost)
             {
-                Game1.addHUDMessage(
-                    new HUDMessage(
-                        $"Not enough gold for MultiSleep ({cost}g/day).",
-                        HUDMessage.error_type));
+                Game1.addHUDMessage(new HUDMessage(
+                    $"Not enough gold ({cost}g/day).",
+                    HUDMessage.error_type));
 
                 Stop();
                 return;
@@ -57,19 +57,82 @@ namespace MultiSleep
             if (cost > 0)
                 Game1.player.Money -= cost;
 
-            _remainingDays = Math.Max(0, totalDays - 1);
+            _remainingDays = totalDays - 1;
             _waitingForDelay = false;
             _delayTimerSeconds = 0;
             _lastUpdateTimestamp = 0;
             _lastLoggedSecond = -1;
 
             _monitor.Log(
-                $"[MultiSleep] Start totalDays={totalDays}, " +
-                $"remainingExtraDays={_remainingDays}, " +
-                $"delayConfig={delay}s, costPerDay={cost}.",
+                $"Starting MultiSleep for {totalDays} days.",
                 LogLevel.Info);
 
             TriggerSleepNow();
+        }
+
+        public void StartUntilNextSpecialDate()
+        {
+            try
+            {
+                WorldDate currentDate = new WorldDate(Game1.Date);
+                var characterData = DataLoader.Characters(Game1.content);
+
+                int daysUntilNextEvent = -1;
+
+                for (int offset = 1;
+                     offset <= WorldDate.DaysPerYear;
+                     offset++)
+                {
+                    WorldDate candidate = new WorldDate(currentDate);
+                    candidate.TotalDays += offset;
+
+                    bool isFestival = Utility.isFestivalDay(
+                        candidate.DayOfMonth,
+                        candidate.Season);
+
+                    bool isBirthday = characterData.Values.Any(data =>
+                        data.BirthSeason.HasValue &&
+                        data.BirthSeason.Value == candidate.Season &&
+                        data.BirthDay > 0 &&
+                        data.BirthDay == candidate.DayOfMonth);
+
+                    bool isWedding =
+                        Game1.player.friendshipData.Values.Any(friendship =>
+                            friendship.WeddingDate != null &&
+                            friendship.WeddingDate.TotalDays ==
+                            candidate.TotalDays);
+
+                    if (isFestival || isBirthday || isWedding)
+                    {
+                        daysUntilNextEvent = offset;
+                        break;
+                    }
+                }
+
+                if (daysUntilNextEvent <= 0)
+                {
+                    Game1.addHUDMessage(new HUDMessage(
+                        "No upcoming special date found.",
+                        HUDMessage.error_type));
+                    return;
+                }
+
+                _monitor.Log(
+                    $"Next special date in {daysUntilNextEvent} days.",
+                    LogLevel.Info);
+
+                StartMultiSleep(daysUntilNextEvent);
+            }
+            catch (Exception ex)
+            {
+                _monitor.Log(
+                    $"Special date search failed: {ex}",
+                    LogLevel.Error);
+
+                Game1.addHUDMessage(new HUDMessage(
+                    "Couldn't find the next special date.",
+                    HUDMessage.error_type));
+            }
         }
 
         public void Stop()
@@ -83,44 +146,24 @@ namespace MultiSleep
 
         public void OnDayStarted()
         {
-            _monitor.Log(
-                $"[MultiSleep] OnDayStarted fired. " +
-                $"remainingExtraDays={_remainingDays}, " +
-                $"waitingForDelay={_waitingForDelay}.",
-                LogLevel.Info);
-
             if (_remainingDays <= 0)
             {
                 Stop();
                 return;
             }
 
-            var config = _getConfig();
-
             int delay = Math.Clamp(
-                config.DelayBetweenDaysSeconds, 0, 30);
+                _getConfig().DelayBetweenDaysSeconds, 0, 30);
 
             if (delay > 0)
             {
                 _waitingForDelay = true;
                 _delayTimerSeconds = delay;
-
-                // Simpan waktu awal menggunakan Stopwatch.
                 _lastUpdateTimestamp = Stopwatch.GetTimestamp();
-
                 _lastLoggedSecond = -1;
-
-                _monitor.Log(
-                    $"[MultiSleep] Delay started: {delay}s " +
-                    $"for {_remainingDays} remaining day(s).",
-                    LogLevel.Info);
             }
             else
             {
-                _monitor.Log(
-                    "[MultiSleep] Delay is 0s, sleeping immediately for next day.",
-                    LogLevel.Info);
-
                 ConsumeDayAndSleep();
             }
         }
@@ -130,8 +173,6 @@ namespace MultiSleep
             if (!_waitingForDelay)
                 return;
 
-            // e.Ticks adalah total tick, bukan selisih tick.
-            // Stopwatch menghitung selisih waktu sebenarnya.
             long now = Stopwatch.GetTimestamp();
 
             double deltaSeconds =
@@ -152,18 +193,12 @@ namespace MultiSleep
                 _lastLoggedSecond = secondsLeft;
 
                 _monitor.Log(
-                    $"[MultiSleep] Countdown: {secondsLeft}s left " +
-                    $"(fadeToBlack={Game1.fadeToBlack}, " +
-                    $"newDay={Game1.newDay}).",
-                    LogLevel.Info);
+                    $"MultiSleep countdown: {secondsLeft}s",
+                    LogLevel.Trace);
             }
 
             if (_delayTimerSeconds <= 0)
             {
-                _monitor.Log(
-                    "[MultiSleep] Delay finished, triggering next day sleep.",
-                    LogLevel.Info);
-
                 _waitingForDelay = false;
                 _delayTimerSeconds = 0;
                 _lastUpdateTimestamp = 0;
@@ -183,8 +218,7 @@ namespace MultiSleep
                 (int)Math.Ceiling(_delayTimerSeconds));
 
             string text =
-                $"MultiSleep: next day in {secondsLeft}s " +
-                $"({_remainingDays} day(s) left)";
+                $"MultiSleep: next day in {secondsLeft}s";
 
             Vector2 pos = new Vector2(32, 140);
 
@@ -209,16 +243,13 @@ namespace MultiSleep
                 return;
             }
 
-            var config = _getConfig();
-
-            int cost = Math.Max(0, config.CostPerDay);
+            int cost = Math.Max(0, _getConfig().CostPerDay);
 
             if (cost > 0 && Game1.player.Money < cost)
             {
-                Game1.addHUDMessage(
-                    new HUDMessage(
-                        $"MultiSleep stopped: ran out of gold ({cost}g/day).",
-                        HUDMessage.error_type));
+                Game1.addHUDMessage(new HUDMessage(
+                    $"MultiSleep stopped: insufficient gold ({cost}g/day).",
+                    HUDMessage.error_type));
 
                 Stop();
                 return;
@@ -239,19 +270,13 @@ namespace MultiSleep
                 GameLocation location =
                     Game1.currentLocation ?? Game1.getFarm();
 
-                var startSleep =
-                    _helper.Reflection.GetMethod(
-                        location,
-                        "startSleep",
-                        required: false);
+                var startSleep = _helper.Reflection.GetMethod(
+                    location,
+                    "startSleep",
+                    required: false);
 
                 if (startSleep != null)
                 {
-                    _monitor.Log(
-                        $"[MultiSleep] Invoking startSleep on " +
-                        $"{location.NameOrUniqueName}.",
-                        LogLevel.Info);
-
                     startSleep.Invoke();
                     return;
                 }
@@ -259,27 +284,21 @@ namespace MultiSleep
                 var farmHouse =
                     Game1.getLocationFromName("FarmHouse");
 
-                var fallbackSleep =
-                    farmHouse != null
-                        ? _helper.Reflection.GetMethod(
-                            farmHouse,
-                            "startSleep",
-                            required: false)
-                        : null;
+                var fallbackSleep = farmHouse != null
+                    ? _helper.Reflection.GetMethod(
+                        farmHouse,
+                        "startSleep",
+                        required: false)
+                    : null;
 
                 if (fallbackSleep != null)
                 {
-                    _monitor.Log(
-                        "[MultiSleep] Invoking fallback startSleep on FarmHouse.",
-                        LogLevel.Info);
-
                     fallbackSleep.Invoke();
                 }
                 else
                 {
                     _monitor.Log(
-                        "[MultiSleep] Could not find startSleep method " +
-                        "on current location or FarmHouse.",
+                        "Could not find startSleep method.",
                         LogLevel.Warn);
 
                     Stop();
@@ -288,7 +307,7 @@ namespace MultiSleep
             catch (Exception ex)
             {
                 _monitor.Log(
-                    $"[MultiSleep] Failed to trigger sleep: {ex}",
+                    $"Failed to trigger sleep: {ex}",
                     LogLevel.Error);
 
                 Stop();
