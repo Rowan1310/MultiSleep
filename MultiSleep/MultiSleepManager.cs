@@ -222,7 +222,6 @@ namespace MultiSleep
                 if (entry == null)
                     continue;
 
-                // Supports DictionaryEntry and KeyValuePair.
                 object data = entry is DictionaryEntry dictionaryEntry
                     ? dictionaryEntry.Value
                     : GetMemberValue(entry, "Value") ?? entry;
@@ -240,7 +239,6 @@ namespace MultiSleep
                     birthDay == null)
                     continue;
 
-                // Season comparison ignores uppercase/lowercase.
                 if (string.Equals(
                         Convert.ToString(birthSeason),
                         season,
@@ -257,7 +255,6 @@ namespace MultiSleep
             return false;
         }
 
-        // Read either a property or a field.
         private object GetMemberValue(
             object instance,
             string memberName)
