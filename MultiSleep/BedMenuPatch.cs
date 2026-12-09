@@ -8,6 +8,7 @@ namespace MultiSleep
     internal static class BedMenuPatch
     {
         private static MultiSleepManager? _manager;
+        private static string? _pendingAction;
 
         public static void Apply(
             Harmony harmony,
@@ -59,7 +60,7 @@ namespace MultiSleep
                 new Response("OneDay", "1 Day"),
                 new Response("SevenDays", "7 Days"),
                 new Response("TwentyEightDays", "28 Days"),
-                new Response("SpecialDate", "Next Special Date"),
+                new Response("SpecialDate", "Next Birthday / Festival / Wedding"),
                 new Response("Cancel", "Cancel")
             };
 
@@ -71,6 +72,27 @@ namespace MultiSleep
             string[] questionParams,
             ref bool __result)
         {
+            // Confirmation dialogue.
+            if (questionAndAnswer.StartsWith(
+                "MultiSleepConfirm_",
+                StringComparison.Ordinal))
+            {
+                string answer = questionAndAnswer.Substring(
+                    "MultiSleepConfirm_".Length);
+
+                string? action = _pendingAction;
+                _pendingAction = null;
+
+                if (answer == "Yes" && action != null)
+                {
+                    StartSelectedSleep(action);
+                }
+
+                __result = true;
+                return false;
+            }
+
+            // Main MultiSleep menu.
             if (!questionAndAnswer.StartsWith(
                 "MultiSleepMenu_",
                 StringComparison.Ordinal))
@@ -78,10 +100,54 @@ namespace MultiSleep
                 return true;
             }
 
-            string answer = questionAndAnswer.Substring(
+            string selectedAction = questionAndAnswer.Substring(
                 "MultiSleepMenu_".Length);
 
-            switch (answer)
+            if (selectedAction == "Cancel")
+            {
+                _pendingAction = null;
+                __result = true;
+                return false;
+            }
+
+            _pendingAction = selectedAction;
+
+            string confirmationText = selectedAction switch
+            {
+                "OneDay" =>
+                    "Are you sure you want to sleep for 1 day?",
+
+                "SevenDays" =>
+                    "Are you sure you want to sleep for 7 days?",
+
+                "TwentyEightDays" =>
+                    "Are you sure you want to sleep for 28 days?",
+
+                "SpecialDate" =>
+                    "Continue sleeping until the next birthday, festival, or wedding?",
+
+                _ => "Are you sure you want to continue?"
+            };
+
+            Response[] confirmationChoices =
+            {
+                new Response("Yes", "Yes"),
+                new Response("No", "No")
+            };
+
+            Game1.currentLocation.createQuestionDialogue(
+                confirmationText,
+                confirmationChoices,
+                "MultiSleepConfirm",
+                null);
+
+            __result = true;
+            return false;
+        }
+
+        private static void StartSelectedSleep(string action)
+        {
+            switch (action)
             {
                 case "OneDay":
                     _manager?.StartMultiSleep(1);
@@ -98,13 +164,7 @@ namespace MultiSleep
                 case "SpecialDate":
                     _manager?.StartUntilNextSpecialDate();
                     break;
-
-                case "Cancel":
-                    break;
             }
-
-            __result = true;
-            return false;
         }
     }
 }
