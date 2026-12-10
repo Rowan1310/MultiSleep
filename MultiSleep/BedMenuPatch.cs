@@ -110,13 +110,21 @@ namespace MultiSleep
                 return false;
             }
 
+            // One Day: start sleeping immediately without confirmation.
+            if (selectedAction == "OneDay")
+            {
+                _pendingAction = null;
+                StartSelectedSleep(selectedAction);
+
+                __result = true;
+                return false;
+            }
+
+            // Other options still require confirmation.
             _pendingAction = selectedAction;
 
             string confirmationText = selectedAction switch
             {
-                "OneDay" =>
-                    "Are you sure you want to sleep for 1 day?",
-
                 "SevenDays" =>
                     "Are you sure you want to sleep for 7 days?",
 
